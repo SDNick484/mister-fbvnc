@@ -1,0 +1,46 @@
+#!/bin/sh
+# Shows a MiSTer's screen in a VNC viewer and lets you drive it with the keyboard.
+#
+#   mister-view [user@host] [fbvnc options]      e.g. mister-view root@mister.example.com -v
+#
+# The host can also come from $MISTER_HOST. The server binary is copied to the
+# MiSTer's /tmp (RAM, gone after a reboot), started for this session only, and
+# reached through an SSH tunnel: nothing is written to the SD card and nothing
+# listens on the network.
+#
+#   MISTER_VIEW_PORT   local port for the tunnel (default 5931)
+#   MISTER_VIEWER      viewer command; it gets "localhost::PORT" as its argument
+set -eu
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+BIN=$HERE/build/fbvnc.arm
+PORT=${MISTER_VIEW_PORT:-5931}
+
+case "${1:-}" in
+    -*|"") HOST=${MISTER_HOST:-} ;;
+    *) HOST=$1; shift ;;
+esac
+[ -n "$HOST" ] || { echo "usage: mister-view user@host [fbvnc options]  (or set MISTER_HOST)" >&2; exit 2; }
+[ -x "$BIN" ] || { echo "mister-view: $BIN is missing, run 'make arm' first" >&2; exit 1; }
+
+VIEWER=${MISTER_VIEWER:-}
+if [ -z "$VIEWER" ]; then
+    for v in vncviewer xtigervncviewer gvncviewer; do
+        if command -v "$v" >/dev/null 2>&1; then VIEWER=$v; break; fi
+    done
+fi
+
+ssh "$HOST" 'killall fbvnc 2>/dev/null; cat > /tmp/fbvnc && chmod +x /tmp/fbvnc' < "$BIN"
+
+# -tt: the server gets a terminal, so it stops when this SSH session ends.
+ssh -tt -o ExitOnForwardFailure=yes -L "$PORT:127.0.0.1:5900" "$HOST" /tmp/fbvnc "$@" </dev/null &
+SSH=$!
+trap 'kill $SSH 2>/dev/null || true' EXIT INT TERM
+sleep 1
+
+if [ -n "$VIEWER" ]; then
+    $VIEWER "localhost::$PORT"
+else
+    echo "mister-view: no VNC viewer found. Point one at localhost::$PORT (Ctrl-C here ends the session)." >&2
+    wait $SSH
+fi
