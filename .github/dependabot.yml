@@ -1,0 +1,13 @@
+# Dependabot keeps the pinned action SHAs in .github/workflows/ current. Weekly and grouped: at most
+# one PR on a Monday. The repo declares no package dependencies, so github-actions is the only
+# ecosystem.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
